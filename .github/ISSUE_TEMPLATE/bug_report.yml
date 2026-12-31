@@ -1,0 +1,36 @@
+name: Problem or report from another laptop
+description: Something does not work, or you tried Powermeter on a new device
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: Please also say what you expected. English or German is fine.
+    validations:
+      required: true
+  - type: input
+    id: laptop
+    attributes:
+      label: Laptop and processor
+      placeholder: Dell XPS 15 9560, Intel Core i7-7700HQ
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: Distribution and desktop
+      placeholder: Linux Mint 27, Cinnamon, Wayland
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Service log
+      description: Output of `systemctl status powermeter` and `journalctl -u powermeter -n 50`
+      render: text
+  - type: textarea
+    id: calibration
+    attributes:
+      label: Calibration results
+      description: Optional. Options → Info → Copy results
+      render: text

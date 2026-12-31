@@ -1,0 +1,83 @@
+powermeter (0.7.3) unstable; urgency=medium
+
+  * The project has a new address on GitHub. No changes to the app itself.
+
+ -- sloppy-501 <sloppy-501@users.noreply.github.com>  Thu, 31 Dec 2026 16:30:00 +0100
+
+powermeter (0.7.2) unstable; urgency=medium
+
+  * Timeline: labels no longer overlap when the laptop slept while plugged in,
+    and such sleep phases are marked.
+  * Timeline: losses taken from the history of UPower are shown as rounded,
+    because it only records whole percentages.
+
+ -- sloppy-501 <sloppy-501@users.noreply.github.com>  Thu, 31 Dec 2026 16:00:00 +0100
+
+powermeter (0.7.1) unstable; urgency=medium
+
+  * Timeline: the battery level of the past week was missing on systems whose
+    language uses a decimal comma, for example German.
+  * Timeline: no more coloured line at 100 % above sleep phases, and a note
+    where the battery level was not recorded.
+
+ -- sloppy-501 <sloppy-501@users.noreply.github.com>  Thu, 31 Dec 2026 15:30:00 +0100
+
+powermeter (0.7.0) unstable; urgency=medium
+
+  * New timeline: battery level with standby, hibernation and plugged-in
+    phases, and the battery loss of every sleep phase. It follows the selected
+    period, but always shows at least 24 hours.
+
+ -- sloppy-501 <sloppy-501@users.noreply.github.com>  Thu, 31 Dec 2026 15:00:00 +0100
+
+powermeter (0.6.0) unstable; urgency=medium
+
+  * No code of this app runs as root any more. The measuring service runs as
+    a user service. systemd opens the energy counters and hands them to a
+    small program without any special rights.
+  * The history moves to ~/.local/state/powermeter and is copied on the first
+    start. Calibration results stay where they are.
+  * Disk activity that belongs to none of the user's own programs counts as
+    system services.
+  * Requires systemd 253 or later.
+
+ -- sloppy-501 <sloppy-501@users.noreply.github.com>  Thu, 31 Dec 2026 14:00:00 +0100
+
+powermeter (0.5.1) unstable; urgency=medium
+
+  * "Last 5 minutes" keeps updating while a bar is selected.
+
+ -- sloppy-501 <sloppy-501@users.noreply.github.com>  Thu, 31 Dec 2026 13:20:00 +0100
+
+powermeter (0.5.0) unstable; urgency=medium
+
+  * Show average power in watts by default, so that periods can be compared.
+    Watt-hours and shares are still one click away.
+  * "Last 5 minutes" replaces "Last minute", still in steps of 10 seconds.
+
+ -- sloppy-501 <sloppy-501@users.noreply.github.com>  Thu, 31 Dec 2026 13:00:00 +0100
+
+powermeter (0.4.2) unstable; urgency=medium
+
+  * Remaining runtime follows a brightness change immediately.
+
+ -- sloppy-501 <sloppy-501@users.noreply.github.com>  Thu, 31 Dec 2026 12:40:00 +0100
+
+powermeter (0.4.1) unstable; urgency=medium
+
+  * SSD: use the measured value directly instead of scaling it up with the
+    kernel's utilisation counter, which misses most short requests.
+  * SSD: count at least the amount of data transferred.
+  * Recalculate saved calibration results after an update.
+  * Calibration: load several cores when measuring power supply losses.
+  * Released under the GPL.
+
+ -- sloppy-501 <sloppy-501@users.noreply.github.com>  Thu, 31 Dec 2026 12:00:00 +0100
+
+powermeter (0.4.0) unstable; urgency=medium
+
+  * New name, formerly "stromverbrauch". History and calibration are kept.
+  * Info window with assumptions and calibration results.
+  * Compare two days.
+
+ -- sloppy-501 <sloppy-501@users.noreply.github.com>  Thu, 31 Dec 2026 11:30:00 +0100

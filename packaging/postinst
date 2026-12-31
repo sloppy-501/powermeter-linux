@@ -1,0 +1,17 @@
+#!/bin/sh
+set -e
+if [ "$1" = configure ]; then
+    # Up to version 0.3 the package was called "stromverbrauch". Each user's service copies the old history on its first start.
+    if [ -d /var/lib/stromverbrauch ] && [ ! -e /var/lib/powermeter ]; then
+        mv /var/lib/stromverbrauch /var/lib/powermeter
+    fi
+    systemctl --global enable powermeter.service
+    if [ -d /run/systemd/system ]; then
+        systemctl daemon-reload
+        systemctl enable powermeter-energy.service
+        systemctl restart powermeter-energy.service
+        # For users who are logged in right now, otherwise it starts with the next login or with the window
+        deb-systemd-invoke --user daemon-reload || true
+        deb-systemd-invoke --user restart powermeter.service || true
+    fi
+fi

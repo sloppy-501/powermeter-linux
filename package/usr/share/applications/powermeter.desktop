@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Powermeter
+Comment=Shows which app and which component used how much power
+Comment[de]=Zeigt, welche App und welches Bauteil wie viel Strom gezogen hat
+Exec=powermeter
+Icon=powermeter
+Categories=System;Monitor;
+Keywords=battery;energy;watt;power;runtime;
+Keywords[de]=Stromverbrauch;Akku;Batterie;Energie;Watt;Laufzeit;Strom;
+StartupWMClass=powermeter

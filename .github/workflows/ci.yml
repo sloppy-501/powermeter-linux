@@ -1,0 +1,29 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Run tests
+        run: make test
+      - name: Build package
+        run: make deb
+      - name: Install package
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ./dist/*.deb
+      - name: Check the services
+        run: tests/integration.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: package
+          path: dist/*.deb

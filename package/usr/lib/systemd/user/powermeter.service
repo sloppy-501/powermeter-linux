@@ -1,0 +1,22 @@
+[Unit]
+Description=Powermeter: measure power usage per app and component
+Documentation=https://github.com/sloppy-501/powermeter-linux
+ConditionUser=!@system
+
+[Service]
+ExecStart=/usr/bin/python3 -I /usr/lib/powermeter/collector.py
+Restart=on-failure
+RestartSec=30
+Nice=10
+# Runs with the rights of the user. It needs no network and cannot gain further rights.
+NoNewPrivileges=yes
+RestrictAddressFamilies=AF_UNIX
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+
+[Install]
+WantedBy=default.target
