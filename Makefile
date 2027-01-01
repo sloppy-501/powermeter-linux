@@ -9,6 +9,7 @@ all: test deb
 
 test:
 	python3 -B -W error::SyntaxWarning tests/test_collector.py
+	python3 -B tests/test_settings.py
 
 deb:
 	rm -rf build

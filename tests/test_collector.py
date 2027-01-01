@@ -273,6 +273,33 @@ class Tests(unittest.TestCase):
         keep = os.environ.get("HOME"); os.environ["HOME"] = h; M.adopt(); M.adopt(); os.environ["HOME"] = keep
         s.assertEqual(os.listdir(h + "/.config"), ["powermeter"]); s.f.c.load_values(); s.assertEqual(s.f.c.values, {"wlan": .4})
 
+    def test_follow(s):
+        f = Fake(); f.c.user_dir = f.r + "/user"; calls = []; code = [1]
+        run = lambda cmd, **k: calls.append(cmd[-2:]) or type("R", (), {"returncode": code[0]})
+        f.c.follow(True, run); s.assertEqual((calls, f.c.source), ([], "bat"))      # nothing stored: nothing to do
+        f.w("user/einstellungen.json", "{}")
+        f.c.follow(True, run); s.assertEqual(calls, [])
+        f.c.follow(False, run); s.assertEqual((calls, f.c.source), ([["apply", "ac"]], "bat"))   # refused: tries again
+        code[0] = 0; f.c.follow(False, run); f.c.follow(False, run); s.assertEqual((len(calls), f.c.source), (2, "ac"))
+        s.assertEqual(f.c.db.execute("SELECT value FROM meta WHERE key='quelle'").fetchone()[0], "ac")     # still known after a restart
+        code[0] = 1
+        for _ in range(5): f.c.follow(True, run)
+        s.assertEqual((len(calls), f.c.source), (5, "bat"))
+        t = time.monotonic(); f.w("sys/class/power_supply/BAT0/status", "Charging"); f.c.rest(0.2, False); s.assertGreater(time.monotonic() - t, 0.19)
+
+    def test_night(s):
+        n = {"full": 50, "suspend": 1.0, "hibernate": 0.05, "wait": 7200}
+        s.assertAlmostEqual(model.night(n, "suspend", "suspend"), 16); s.assertAlmostEqual(model.night(n, "hibernate", "suspend"), 0.8)
+        s.assertAlmostEqual(model.night(n, "suspend", "suspend-then-hibernate"), 4.6); s.assertIsNone(model.night(n, "nothing", "suspend"))
+        s.assertIsNone(model.night(dict(n, hibernate=None), "hibernate", "suspend")); s.assertIsNone(model.night(None, "suspend", "suspend"))
+
+    def test_now(s):
+        rows = [["Firefox", 0, 20], ["Ohne App", 4, 40]]
+        st = {"fresh": True, "on_battery": True, "time": 1000, "live": {"rows": [], "bars": [[5, 60, 10, rows], [15, 60, 10, rows], [45, 600, 10, rows]]}}
+        d = model.now(st, lambda when: 0.5 if when < 990 else 1)
+        s.assertAlmostEqual(d["hw"][4] * 3600 / d["seconds"], 3); s.assertAlmostEqual(d["wh"] * 3600 / d["seconds"], 5)
+        s.assertIsNone(model.now(dict(st, on_battery=False))); s.assertIsNone(model.now(None))
+
     def test_journal(s):
         E = lambda t, i, m: json.dumps({"__REALTIME_TIMESTAMP": str(int((t + 99) * 1e6)), "_SOURCE_REALTIME_TIMESTAMP": str(int(t * 1e6)), "MESSAGE_ID": i, "MESSAGE": m})
         A, Z = timeline.START, timeline.STOP; go = lambda t, k: E(t, A, f"Performing sleep operation '{k}'..."); back = lambda t: E(t, Z, "System returned from sleep operation 'suspend-then-hibernate'.")

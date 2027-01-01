@@ -12,3 +12,23 @@ License: GPL-3.0-or-later
  .
  On Debian systems, the full text of the license is available in
  /usr/share/common-licenses/GPL-3.
+
+Files: usr/lib/powermeter/panel.py
+Comment: The outline of the wrench symbol (WRENCH) is based on "wrench" from
+ Lucide, https://lucide.dev
+Copyright: 2026-2027 sloppy-501
+ Lucide Icons and Contributors (symbol only)
+License: GPL-3.0-or-later and ISC
+
+License: ISC
+ Permission to use, copy, modify, and/or distribute this software for any
+ purpose with or without fee is hereby granted, provided that the above
+ copyright notice and this permission notice appear in all copies.
+ .
+ THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH
+ REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY
+ AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT,
+ INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM
+ LOSS OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR
+ OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR
+ PERFORMANCE OF THIS SOFTWARE.

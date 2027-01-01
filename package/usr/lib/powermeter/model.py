@@ -364,6 +364,53 @@ def live(status, now):
     return out
 
 
+def now(status, factor=lambda when: 1, seconds=30):
+    """Verteilung der letzten halben Minute, None ohne frische Werte. factor rechnet den Bildschirm auf seine jetzige Helligkeit um."""
+    if not status or not status.get("fresh") or not status.get("on_battery"):
+        return None
+    rows, joule, secs = [], 0.0, 0.0
+    for age, j, s, part in (status.get("live") or {}).get("bars", []):
+        if age < seconds:
+            f = factor(status["time"] - age)
+            rows.extend((app, hw, v * (f if hw == 4 else 1)) for app, hw, v in part)
+            joule += j + sum(v * (f - 1) for _a, hw, v in part if hw == 4)
+            secs += s
+    return summary("live", rows, [(0, joule, secs)], 0) if joule > 0 else None
+
+
+def nights(status, path, now=None):
+    """Mittlere Leistung im Standby und Ruhezustand aus den letzten 30 Tagen und die uebliche Zeit bis zum Ruhezustand."""
+    now = now or time.time()
+    day = lambda t: time.localtime(t)[:3]
+    d = timeline("bereich", status, path, now, (day(now - 30 * 86400), day(now)))
+    out = {"full": ((status or {}).get("battery") or {}).get("full") or 0}
+    for kind in ("suspend", "hibernate"):
+        known = [(p["watt"], p["end"] - p["start"]) for p in d["phases"] if p["kind"] == kind and p["watt"] is not None]
+        out[kind] = sum(w * t for w, t in known) / sum(t for _w, t in known) if known else None
+    waits = sorted(g[0]["end"] - g[0]["start"] for g in d["sleeps"] if len(g) > 1 and g[0]["kind"] == "suspend" and g[1]["kind"] == "hibernate")
+    out["wait"] = waits[len(waits) // 2] if waits else None
+    return out
+
+
+def night(known, lid, kind, seconds=8 * 3600):
+    """Akku in Prozent, den 8 Stunden zugeklappt kosten. None, wenn dafuer Messwerte fehlen."""
+    if not known or not known["full"]:
+        return None
+    standby, rest = known["suspend"], known["hibernate"]
+    if lid == "hibernate":
+        standby, wait = 0, 0
+    elif lid != "suspend":
+        return None
+    elif kind == "suspend-then-hibernate":
+        wait = known["wait"]
+    else:
+        wait, rest = seconds, 0
+    if None in (standby, rest, wait):
+        return None
+    wait = min(wait, seconds)
+    return (standby * wait + rest * (seconds - wait)) / 3600 / known["full"] * 100
+
+
 def summary(period, rows, totals, start):
     apps = {}
     for app, hw, j in rows:

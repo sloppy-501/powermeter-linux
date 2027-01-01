@@ -34,6 +34,7 @@ Phones have shown battery usage per app for years. Powermeter does the same for 
 - **Watts, watt-hours or shares.** Average power in watts makes different periods comparable.
 - **Several periods.** Last 5 minutes, last hour, since full charge, 7 days, or any range from the past 90 days.
 - **Battery loss while asleep.** A timeline shows the battery level with every standby and hibernation phase, and how much each of them cost.
+- **Power settings where you need them.** The wrench next to a component opens its settings, and the dialog shows what a change saves. See [Settings](#settings).
 - **Remaining runtime** based on what the laptop has actually been using.
 - **Calibration.** Display, Wi-Fi, SSD, webcam and other parts have no power sensor. Powermeter switches them off and on and measures the difference.
 - **Transparent numbers.** The info window explains where each value comes from and how accurate it is.
@@ -48,6 +49,14 @@ Phones have shown battery usage per app for years. Powermeter does the same for 
   <tr>
     <td>Where each number comes from, and the calibration results</td>
     <td>Two days side by side</td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/settings-display.png" alt="Display settings with brightness, dimming and timeout, and the watts saved by the change"></td>
+    <td width="50%"><img src="docs/settings-sleep.png" alt="Battery and sleep settings with lid action, idle time, standby and charge limit"></td>
+  </tr>
+  <tr>
+    <td>Settings of a component, with the effect of the change</td>
+    <td>What happens when the lid closes, and what a night costs</td>
   </tr>
 </table>
 
@@ -79,6 +88,7 @@ rm -r ~/.local/state/powermeter ~/.config/powermeter
 | **Laptop** | A battery that reports its power or current |
 | **Processor** | Intel with RAPL energy counters. AMD is untested. |
 | **Display calibration** | Cinnamon, because the app switches the screen off through its window manager |
+| **Display timeout and sleep settings** | Cinnamon, because they are settings of this desktop. The others work without it. |
 
 So far, Powermeter has only been used on one laptop: a Dell XPS 15 9560 with Linux Mint 27 and Cinnamon on Wayland. Reports from other devices are very welcome, please [open an issue](https://github.com/sloppy-501/powermeter-linux/issues/new/choose).
 
@@ -110,9 +120,26 @@ On the first start, the past week is filled in from the history of UPower, if th
 - Only root may read the energy counters of the processor. systemd therefore opens these files read-only and hands them to a [small program](package/usr/lib/powermeter/energy.py), which runs as an unprivileged throwaway user without network access.
 - That program publishes the counters every two seconds, readable for all users of the laptop. Much faster readings [could reveal secrets](https://platypusattack.com/), which is why Linux restricts the counters in the first place.
 - The history stays on your laptop for 90 days, in your home folder, where other user accounts cannot read it.
+- Changing settings needs no password and no extra rights either. The app asks the services of the system (logind, power-profiles-daemon, NetworkManager, UPower) and the desktop, which allow these changes to the person at the laptop anyway.
 - Nothing is sent to anyone. Only the Wi-Fi calibration uses the network: it sends empty packets to your own router.
 
 ## Settings
+
+Click the wrench next to a component, or in the sleep section. Changes apply immediately. **Undo** brings back what was set when the dialog opened, **Default** what the system presets.
+
+| Component | Settings |
+|---|---|
+| Processor | Power profile \* |
+| Display | Brightness \*, dim when inactive \*, turn off after \* |
+| Wi-Fi and SSD | Wi-Fi power saving of the connected network |
+| Other devices | Keyboard light, Bluetooth |
+| Battery and sleep | Lid action \*, sleep when inactive \*, standby only or hibernate later, charge limit |
+
+\* separately for battery and mains. Linux has only one power profile and one brightness, so Powermeter remembers both values and the measuring service switches them when you plug the charger in or out. As long as both are the same, it changes nothing.
+
+Only what your laptop supports is shown. Settings that would need root rights, such as limiting the clock speed, are left out.
+
+### Measuring
 
 The defaults suit most cases. Interval and initial estimates are in `/etc/powermeter.conf`. Restart the service after a change:
 
@@ -135,6 +162,7 @@ make deb    # build the package in dist/
 | `package/usr/lib/powermeter/timeline.py` | Sleep phases from the system journal |
 | `package/usr/lib/powermeter/apps.py` | Assigns processes to apps |
 | `package/usr/lib/powermeter/gui.py` | Window |
+| `package/usr/lib/powermeter/panel.py`, `settings.py` | Power settings: dialogs and access to the system |
 | `package/usr/lib/powermeter/model.py` | Reads and summarises the history |
 | `package/usr/lib/powermeter/measure.py`, `devices.py`, `loads.py` | Calibration |
 | `package/usr/lib/powermeter/i18n.py` | Translations |

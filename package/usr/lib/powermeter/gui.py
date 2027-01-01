@@ -19,6 +19,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import devices  # noqa: E402
 import measure  # noqa: E402
 import model  # noqa: E402
+import panel  # noqa: E402
 from collector import IDLE_MAX, Battery, Energy, folders, load_config  # noqa: E402
 from i18n import GERMAN, T, num as de  # noqa: E402
 from model import HW, ORDER, NO_APP, span  # noqa: E402
@@ -26,9 +27,11 @@ from model import HW, ORDER, NO_APP, span  # noqa: E402
 DB = os.environ.get("STROM_DB") or folders()[0] + "/verbrauch.db"
 STATUS = os.environ.get("STROM_STATUS") or folders()[1] + "/status.json"
 LIGHT = dict(bg="#ffffff", band="#f1f3f2", ink="#191919", mut="#5c5f5e", line="#d9dcdb", on="#191919", onink="#ffffff",
-             node="#4a4d4c", sleep="#6a5be0", hw=["#f47230", "#00b894", "#f2a600", "#ee7fac", "#257de0", "#9a9d9c", "#008a17"])
+             node="#4a4d4c", sleep="#6a5be0",
+             card="#ffffff", edge="#c9cdcb", track="#cdd1cf", hov="#e6e9e8", well="#eef0ef", shadow="rgba(0,0,0,0.18)", hw=["#f47230", "#00b894", "#f2a600", "#ee7fac", "#257de0", "#9a9d9c", "#008a17"])
 DARK = dict(bg="#191919", band="#242625", ink="#efefef", mut="#a9acab", line="#3b3e3d", on="#efefef", onink="#191919",
-            node="#c4c7c6", sleep="#9488f5", hw=["#e76624", "#00a888", "#d28e05", "#e24d8b", "#338ced", "#7d807f", "#0aac23"])
+            node="#c4c7c6", sleep="#9488f5",
+            card="#2b2e2d", edge="#4a4e4c", track="#4a4e4c", hov="#3a3e3d", well="#191919", shadow="rgba(0,0,0,0.5)", hw=["#e76624", "#00a888", "#d28e05", "#e24d8b", "#338ced", "#7d807f", "#0aac23"])
 CSS = """
 .sv {{ background: {bg}; color: {ink}; }}
 .sv label {{ color: {ink}; }}
@@ -46,11 +49,18 @@ CSS = """
 .sv .seg button:checked {{ background: {on}; }}
 .sv .seg button:checked label {{ color: {onink}; }}
 .sv .seg button:focus {{ outline: 2px solid {focus}; outline-offset: -2px; -gtk-outline-radius: 9px; }}
-"""
+""" + panel.CSS
 
 
 def rgba(cr, color, alpha=1.0):
     cr.set_source_rgba(*(int(color[i:i + 2], 16) / 255 for i in (1, 3, 5)), alpha)
+
+
+def round_box(cr, x, y, w, h, r):
+    cr.new_sub_path()
+    for cx, cy, a in ((x + w - r, y + r, -1), (x + w - r, y + h - r, 0), (x + r, y + h - r, 1), (x + r, y + r, 2)):
+        cr.arc(cx, cy, r, a * 1.5708, (a + 1) * 1.5708)
+    cr.close_path()
 
 
 def place(values, k, height, row):
@@ -91,17 +101,21 @@ class Drawing(Gtk.DrawingArea):
 
 
 class Flow(Drawing):
-    ROW = 44
+    ROW, TOOL = 44, 36
 
     def __init__(self, win):
         super().__init__(win)
-        self.hover = self.pick = None
+        self.hover = self.pick = self.tool = None
         self.rows = []
+        self.turns = {i: panel.Turn() for i in ORDER}
+        self.goal, self.old, self.seen, self.since, self.glide, self.ticking = None, {}, {}, 0.0, False, 0
+        self.set_has_tooltip(True)
+        self.connect("query-tooltip", self.on_tip)
         self.set_can_focus(True)
         self.add_events(Gdk.EventMask.POINTER_MOTION_MASK | Gdk.EventMask.LEAVE_NOTIFY_MASK
                         | Gdk.EventMask.BUTTON_PRESS_MASK | Gdk.EventMask.KEY_PRESS_MASK)
-        self.connect("motion-notify-event", lambda _w, e: self.set_hover(self.hit(e.x, e.y)))
-        self.connect("leave-notify-event", lambda *_: self.set_hover(None))
+        self.connect("motion-notify-event", lambda _w, e: self.on_move(e.x, e.y))
+        self.connect("leave-notify-event", lambda *_: self.on_move(-1, -1))
         self.connect("button-press-event", self.on_click)
         self.connect("key-press-event", self.on_key)
         self.connect("focus-in-event", lambda *_: self.queue_draw())
@@ -113,6 +127,57 @@ class Flow(Drawing):
 
     def hit(self, x, y):
         return next((key for key, x0, y0, w, h in self.rows if x0 <= x < x0 + w and y0 <= y < y0 + h), None)
+
+    def tool_at(self, x, y):
+        """Nummer des Bauteils, dessen Schraubenschluessel hier liegt."""
+        W = self.get_allocated_width()
+        return next((k[1] for k, _x, y0, _w, h in self.rows if k[0] == "h" and self.win.controls.page(k[1]) and W - 46 <= x < W
+                     and abs(y - y0 - h / 2) < 22), None)
+
+    def on_move(self, x, y):
+        tool = self.tool_at(x, y)
+        if tool != self.tool:
+            self.tool = tool
+            window = self.get_window()
+            window.set_cursor(None if tool is None else Gdk.Cursor.new_from_name(window.get_display(), "pointer"))
+            self.move()
+        self.set_hover(self.hit(x, y))
+
+    def on_tip(self, _w, x, y, _kb, tip):
+        i = self.tool_at(x, y)
+        if i is not None:
+            tip.set_text(T("{name} einstellen", name=T(HW[i][0])))
+        return i is not None
+
+    def move(self):
+        """Zeichnet Bild fuer Bild, bis alles an seinem Platz ist."""
+        if not self.ticking:
+            self.ticking = self.add_tick_callback(self.on_frame)
+
+    def on_frame(self, _w, clock):
+        now = clock.get_frame_time() / 1e6
+        self.queue_draw()
+        busy = self.goal is not self.win.shown or now - self.since < 0.3
+        for i, t in self.turns.items():
+            busy |= t.to(t.OPEN if self.win.opened == i else t.HOVER if self.tool == i else t.REST, now)
+        if not busy:
+            self.ticking, self.glide = 0, False
+        return busy
+
+    def between(self, d):
+        """Watt je App und Bauteil. Nach einer Auswahl gleiten die Werte zum neuen Stand, statt zu springen."""
+        want = {a: [v * 3600 / d["seconds"] for v in vals] for a, vals in d["apps"]} if d["seconds"] else dict(d["apps"])
+        now = self.get_frame_clock().get_frame_time() / 1e6 if self.get_frame_clock() else 0
+        if d is not self.goal:
+            self.goal, self.old, self.since = d, self.seen, now if self.glide and self.seen and panel.smooth() else -9
+        e = panel.ease((now - self.since) / 0.28)
+        if e >= 1:
+            self.seen = want
+        else:
+            none = [0.0] * len(HW)
+            self.seen = {a: [x + (y - x) * e for x, y in zip(self.old.get(a, none), vals)] for a, vals in want.items()}
+        back = d["seconds"] / 3600 if d["seconds"] else 1
+        return [(a, [v * back for v in self.seen[a]]) for a, _v in d["apps"]]
 
     def set_hover(self, key):
         if key != self.hover:
@@ -127,6 +192,11 @@ class Flow(Drawing):
 
     def on_click(self, _w, e):
         self.grab_focus()
+        tool = self.tool_at(e.x, e.y)
+        if tool is not None:
+            if e.type == Gdk.EventType.BUTTON_PRESS:
+                self.win.open_panel(tool)
+            return
         key = self.hit(e.x, e.y)
         self.set_pick(None if key == self.pick else key)
 
@@ -134,6 +204,8 @@ class Flow(Drawing):
         keys = [r[0] for r in self.rows]
         if e.keyval == Gdk.KEY_Escape:
             self.set_pick(None)
+        elif e.keyval in (Gdk.KEY_Return, Gdk.KEY_KP_Enter, Gdk.KEY_space) and self.pick and self.pick[0] == "h" and self.win.controls.page(self.pick[1]):
+            self.win.open_panel(self.pick[1])
         elif e.keyval in (Gdk.KEY_Down, Gdk.KEY_Up) and keys:
             step = 1 if e.keyval == Gdk.KEY_Down else -1
             i = keys.index(self.pick) + step if self.pick in keys else (0 if step == 1 else -1)
@@ -151,8 +223,8 @@ class Flow(Drawing):
 
     def shown(self, wh):
         """Mittlere Leistung im gewaehlten Zeitraum, damit sich Zeitraeume vergleichen lassen, oder die Energie."""
-        seconds = self.win.view["seconds"]
-        if self.win.unit == "wh" or not seconds:
+        seconds = self.win.shown["seconds"]
+        if self.win.unit == "wh" and not self.win.peek or not seconds:
             return self.amount(wh)
         w = wh * 3600 / seconds
         return f"< {de(0.01, 2)} W" if w < 0.01 else de(w, 1 if w >= 0.995 else 2) + " W"
@@ -165,13 +237,15 @@ class Flow(Drawing):
         return de(wh * 1000, 0) + " mWh" if wh < 0.0995 else de(wh) + " Wh"
 
     def on_draw(self, _w, cr):
-        d, pal = self.win.view, self.win.pal
+        d, pal = self.win.shown, self.win.pal
         self.rows = []
         if not d or not d["apps"] or d["wh"] <= 0:
             return
         W, H = self.get_allocated_width(), self.get_allocated_height()
-        apps, total = d["apps"], sum(d["hw"])
-        lv, rv = [sum(a[1]) for a in apps], [d["hw"][i] for i in ORDER]
+        apps = self.between(d)
+        hw = [sum(a[1][i] for a in apps) for i in range(len(HW))]
+        total = sum(hw)
+        lv, rv = [sum(a[1]) for a in apps], [hw[i] for i in ORDER]
         k = H / total
         for _ in range(600):
             (lg, left), (rg, right) = place(lv, k, H, self.ROW), place(rv, k, H, self.ROW)
@@ -217,7 +291,7 @@ class Flow(Drawing):
         measured = "package-0" in (self.win.status or {}).get("rapl", ["package-0"])
         a_vals = dict(apps).get(A)
         for i, (top, slot, y, h) in right.items():
-            v = a_vals[i] if a_vals else d["hw"][i]
+            v = a_vals[i] if a_vals else hw[i]
             dim = 0.4 if (B is not None and i != B) or (a_vals and v <= 0) else 1
             got = (self.win.status or {}).get("measured", [])
             sub = T("eingemessen") if (i == 4 and "display" in got) or (i == 3 and "wlan" in got) else T(HW[i][1])
@@ -241,6 +315,11 @@ class Flow(Drawing):
                 cr.rectangle(x + 1, top + 1, w - 2, slot - 2)
                 cr.stroke()
         cy = top + slot / 2
+        full = w
+        if key[0] == "h":
+            w -= self.TOOL
+            if self.win.controls.page(key[1]):
+                self.draw_tool(cr, key[1], x + full - 23, cy)
         used = self.text(cr, value, x + 10, cy, w - 20, bold=True, right=True, alpha=alpha)
         nx, nw = x + 10, w - used - 32
         icon = self.win.icon(name) if key[0] == "a" else None
@@ -257,6 +336,15 @@ class Flow(Drawing):
         self.text(cr, T(name), nx, cy - (9 if sub else 0), nw, alpha=alpha)
         if sub:
             self.text(cr, sub, nx, cy + 9, nw, scale=0.85, color="mut", alpha=alpha)
+
+    def draw_tool(self, cr, i, x, y):
+        pal, is_open = self.win.pal, self.win.opened == i
+        if is_open or self.tool == i:
+            rgba(cr, pal["on" if is_open else "line"])
+            round_box(cr, x - 18, y - 18, 36, 36, 10)
+            cr.fill()
+        rgba(cr, pal["onink" if is_open else "ink" if self.tool == i else "mut"])
+        panel.wrench(cr, x, y, 20, self.turns[i].angle)
 
 
 class Chart(Drawing):
@@ -316,11 +404,7 @@ class Chart(Drawing):
         d, pal = self.win.data, self.win.pal
         W, H = self.get_allocated_width(), self.get_allocated_height()
         rgba(cr, pal["band"])
-        r = 14
-        cr.new_sub_path()
-        for cx, cy, a in ((W - r, r, -1), (W - r, H - r, 0), (r, H - r, 1), (r, r, 2)):
-            cr.arc(cx, cy, r, a * 1.5708, (a + 1) * 1.5708)
-        cr.close_path()
+        round_box(cr, 0, 0, W, H, 14)
         cr.fill()
         if not d or not d["bars"]:
             return
@@ -500,6 +584,10 @@ class SleepCard(Gtk.Box):
         words.pack_start(self.sub, False, False, 0)
         self.range.set_valign(Gtk.Align.START)
         head.pack_start(words, True, True, 0)
+        self.tool = panel.Tool(win, T("{name} einstellen", name=T("Akku und Schlaf")), lambda: win.open_panel(panel.SLEEP))
+        self.tool.set_no_show_all(True)
+        self.range.set_margin_top(9)        # auf einer Hoehe mit dem Symbol
+        head.pack_end(self.tool, False, False, 0)
         head.pack_end(self.range, False, False, 0)
         self.pack_start(head, False, False, 0)
         self.line = Timeline(win)
@@ -589,6 +677,9 @@ class Window(Gtk.ApplicationWindow):
         self.set_icon_name("powermeter")
         self.data, self.view, self.bar, self.status, self.pal = None, None, None, None, LIGHT
         self.days = None
+        self.peek = self.opened = self.panel = self.shade = None    # Blick auf "jetzt" und die offenen Einstellungen eines Bauteils
+        self.cfg, self.values, self.nights, self.worker = load_config(), {}, None, panel.Worker()
+        self.controls = panel.Controls(self.on_controls)
         self.period, self.unit, self.stamp, self.loaded = "voll", "w", None, 0.0
         self.icons, self.icon_cache = None, {}
         self.css = Gtk.CssProvider()
@@ -597,8 +688,11 @@ class Window(Gtk.ApplicationWindow):
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14, margin=20)
         page = Gtk.EventBox()
         page.get_style_context().add_class("sv")
-        page.add(box)
-        scroll = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER)
+        self.over = Gtk.Overlay()
+        self.over.add(box)
+        self.over.connect("get-child-position", self.place_panel)
+        page.add(self.over)
+        self.scroll = scroll = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER)
         scroll.add(page)
         self.add(scroll)
 
@@ -698,7 +792,7 @@ class Window(Gtk.ApplicationWindow):
         c = ref.get_style_context().get_color(Gtk.StateFlags.NORMAL)
         ref.destroy()
         self.pal = DARK if c.red + c.green + c.blue > 1.5 else LIGHT
-        self.css.load_from_data(CSS.format(focus=self.pal["hw"][4], swatches="\n".join(f".sv .hw{i} {{ background: {c}; border-radius: 3px; }}" for i, c in enumerate(self.pal["hw"])), **{k: v for k, v in self.pal.items() if k != "hw"}).encode())
+        self.css.load_from_data(CSS.format(focus=self.pal["hw"][4], swatches="\n".join(f".sv .hw{i} {{ background: {c}; border-radius: 3px; }}" for i, c in enumerate(self.pal["hw"])) + panel.css(self.pal), **{k: v for k, v in self.pal.items() if k != "hw"}).encode())
         self.queue_draw()
 
     def icon(self, name):
@@ -733,6 +827,7 @@ class Window(Gtk.ApplicationWindow):
 
     def set_period(self, key):
         self.period, self.stamp, self.bar = key, None, None
+        self.flow.glide = True
         self.flow.pick = self.flow.hover = None
         self.refresh()
 
@@ -749,7 +844,7 @@ class Window(Gtk.ApplicationWindow):
             tab.set_active(True)
 
     def set_bar(self, i):
-        self.bar, self.flow.hover = i, None
+        self.bar, self.flow.hover, self.flow.glide = i, None, True
         self.stamp = None if i is None else self.stamp
         self.refresh()
 
@@ -760,6 +855,132 @@ class Window(Gtk.ApplicationWindow):
             starts = [r[0] for r in self.data["ranges"]]
             self.bar = starts.index(want) if want in starts else None
         self.view = self.data if self.bar is None else model.detail(self.data, self.bar, DB)
+
+    # ---------- Einstellungen ----------
+    @property
+    def shown(self):
+        return self.peek or self.view
+
+    def on_controls(self):
+        self.sleep.tool.set_visible(bool(self.controls.page(panel.SLEEP)))
+        self.flow.queue_draw()
+        return False
+
+    def now(self):
+        """Solange Einstellungen offen sind, zeigt die Mitte die letzte halbe Minute, damit Aenderungen sofort sichtbar sind."""
+        if self.panel and self.opened != panel.SLEEP:
+            self.peek = model.now(self.status, self.panel.factor)
+            self.flow.glide = True
+            self.flow.move()
+            self.panel.show_effect()
+            self.update_head()
+
+    def open_panel(self, key):
+        if self.opened == key or self.paused:
+            return self.close_panel()
+        kept = self.drop_panel() if self.panel else self.flow.pick
+        try:
+            with open(os.path.join(measure.folder(), "messwerte.json")) as f:
+                self.values = measure.valid(json.load(f))
+        except (OSError, ValueError):
+            self.values = {}
+        if key == panel.SLEEP:
+            try:
+                self.nights = model.nights(self.status, DB)
+            except (OSError, sqlite3.Error):
+                self.nights = None
+        new = panel.Panel(self, key, self.controls, self.worker)
+        if not new.names:       # zum Beispiel, wenn inzwischen kein WLAN mehr verbunden ist
+            new.destroy()
+            return None
+        self.panel, self.opened, self.kept = new, key, kept
+        self.shade = Gtk.EventBox(visible_window=False, above_child=True)
+        self.shade.add_events(Gdk.EventMask.BUTTON_PRESS_MASK)
+        self.shade.connect("button-press-event", self.on_shade)
+        self.over.add_overlay(self.shade)
+        self.over.add_overlay(new)
+        self.shade.show()
+        new.show_all()
+        self.flow.hover, self.flow.pick = None, None if key == panel.SLEEP else ("h", key)
+        self.sleep.tool.set_open(key == panel.SLEEP)
+        self.flow.move()
+        self.now()
+        self.fade(new, 0, 1)
+        new.child_focus(Gtk.DirectionType.TAB_FORWARD)
+        return None
+
+    def fade(self, widget, start, end, then=None):
+        widget.slide = start
+        began = []
+
+        def frame(_w, clock):
+            t = clock.get_frame_time() / 1e6
+            began.append(t) if not began else None
+            e = panel.ease((t - began[0]) / 0.2) if panel.smooth() else 1
+            widget.slide = start + (end - start) * e
+            widget.set_opacity(widget.slide)
+            self.over.queue_resize()
+            if e >= 1 and then:
+                then()
+            return e < 1
+        widget.set_opacity(start)
+        widget.add_tick_callback(frame)
+
+    def drop_panel(self):
+        """Blendet die Einstellungen aus. Liefert die Auswahl, die vorher galt."""
+        old, self.panel, self.opened, self.peek = self.panel, None, None, None
+        self.shade.destroy()
+        self.sleep.tool.set_open(False)
+        old.set_sensitive(False)
+        self.fade(old, 1, 0, lambda: GLib.idle_add(old.destroy))
+        return self.kept
+
+    def close_panel(self):
+        if self.panel:
+            self.flow.pick = self.drop_panel()
+            self.flow.glide = True
+            self.flow.move()
+            self.update_head()
+            self.flow.grab_focus()
+
+    def on_shade(self, _w, e):
+        x, y = self.shade.translate_coordinates(self.flow, e.x, e.y)
+        tool = self.flow.tool_at(x, y)
+        x, y = self.shade.translate_coordinates(self.sleep.tool, e.x, e.y)
+        if 0 <= x < self.sleep.tool.get_allocated_width() and 0 <= y < self.sleep.tool.get_allocated_height():
+            tool = panel.SLEEP
+        if tool is None or tool == self.opened:
+            self.close_panel()
+        else:
+            self.open_panel(tool)
+        return True
+
+    def place_panel(self, over, child, spot):
+        """Neben die Zeile des Bauteils, aber immer ganz im sichtbaren Teil der Seite."""
+        W, H = over.get_allocated_width(), over.get_allocated_height()
+        if not isinstance(child, panel.Panel):
+            spot.x = spot.y = 0
+            spot.width, spot.height = W, H
+            return True
+        air = child.AIR
+        w = min(panel.WIDTH + 2 * air, W)
+        h = child.get_preferred_height_for_width(w)[1]
+        if not hasattr(child, "anchor"):
+            if child.key == panel.SLEEP:
+                x, y = self.sleep.tool.translate_coordinates(over, 0, self.sleep.tool.get_allocated_height() // 2)
+                x -= 12
+            else:
+                row = next((r for r in self.flow.rows if r[0] == ("h", child.key)), None) or (None, self.flow.get_allocated_width(), 0, 0, 0)
+                x, y = self.flow.translate_coordinates(over, int(row[1]) - 24, int(row[2] + row[4] / 2))
+            child.anchor = x, y
+            v = self.scroll.get_vadjustment()
+            child.room = v.get_value(), v.get_value() + v.get_page_size()
+        x, y = child.anchor
+        top, end = child.room
+        y = min(max(y - 46 - air, top), max(end - h, top))
+        spot.x, spot.y = int(max(0, x - w + air) + 18 * (1 - getattr(child, "slide", 1))), int(max(0, min(y, H - h)))
+        spot.width, spot.height = w, h
+        return True
 
     def set_unit(self, key):
         self.unit = key
@@ -785,13 +1006,16 @@ class Window(Gtk.ApplicationWindow):
         except (OSError, sqlite3.Error):
             if not self.data:
                 self.error = T("Der Messdienst hat noch nichts gespeichert.")
+        if self.panel:
+            self.panel.follow()
+            self.now()
         self.update_head()
         self.flow.queue_draw()
         self.chart.queue_draw()
         return False
 
     def update_head(self):
-        d, s = self.view, self.status
+        d, s = self.shown, self.status
         has = bool(d and d["apps"] and d["wh"] > 0)
         sel = self.flow.sel
         pct = lambda v, t: "0 %" if not t or v <= 0 else "< 1 %" if v / t < 0.01 else de(v / t * 100, 0) + " %"
@@ -817,8 +1041,12 @@ class Window(Gtk.ApplicationWindow):
             sub = T("App, Hardware oder Balken anklicken, um nur diesen Teil zu sehen.")
         if has and self.bar is not None:
             sub = T("Nur {t}. Balken noch einmal anklicken für den ganzen Zeitraum.", t=self.data["bar_names"][self.bar]) if not sel else f"{self.data['bar_names'][self.bar]}: {sub}"
+        if self.peek:
+            sub = T("In der letzten halben Minute: {was}", was=sub)
         self.title.set_text(title)
         self.sub.set_text(sub)
+        d = self.view
+        has = bool(d and d["apps"] and d["wh"] > 0)
         self.flow.get_accessible().set_name(f"{title}. {sub}")
 
         figs = [("–", T("verbraucht")), ("–", T("im Schnitt")), ("–", T("auf Akku")), ("–", T("Restlaufzeit"))]

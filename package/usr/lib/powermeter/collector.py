@@ -11,6 +11,7 @@ import os
 import re
 import signal
 import sqlite3
+import subprocess
 import sys
 import time
 
@@ -243,6 +244,7 @@ class Collector:
         self.recent = collections.deque()      # die letzten 5 Minuten in Schritten von etwa 10 s
         self.clock, self.stored = None, (0, 0, None)     # fuer die Zeitleiste: letzte Messung, letzter gespeicherter Akkustand
         self.naps, self.checks = [], []
+        self.source, self.tries = self.meta.get("quelle"), 0
         self.journal = (lambda *_: "") if root else timeline.run
         self.clear()
 
@@ -278,10 +280,7 @@ class Collector:
         for d in glob.glob(self.root + "/sys/class/backlight/*"):
             top = num(d + "/max_brightness", 0)
             if top:
-                level = num(d + "/brightness", top) / top
-                if "display" in self.values:
-                    return self.values.get("display_grund", self.cfg["bildschirm_min"]) + measure.watt_at(self.values["display"], level)
-                return self.cfg["bildschirm_min"] + (self.cfg["bildschirm_max"] - self.cfg["bildschirm_min"]) * level
+                return measure.display_watt(self.values, self.cfg, num(d + "/brightness", top) / top)
         return (self.cfg["bildschirm_min"] + self.cfg["bildschirm_max"]) / 2
 
     @property
@@ -574,6 +573,38 @@ class Collector:
             json.dump(s, f)
         os.replace(tmp, self.run_dir + "/status.json")
 
+    # ---------- Einstellungen je Stromquelle ----------
+    def wishes(self):
+        return os.path.exists(self.user_dir + "/einstellungen.json")
+
+    def follow(self, on, run=subprocess.run):
+        """Nach dem Umstecken, auch wenn der Laptop dabei aus war: Energieprofil und Helligkeit wie im Fenster gewaehlt."""
+        src = "bat" if on else "ac"
+        if src == self.source:
+            return
+        if self.wishes():
+            try:
+                done = run([sys.executable, "-I", os.path.join(os.path.dirname(os.path.abspath(__file__)), "settings.py"), "apply", src],
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=30).returncode == 0
+            except (OSError, subprocess.SubprocessError):
+                done = False
+            self.tries += 1
+            if not done and self.tries < 3:     # kurz nach dem Anmelden ist manches noch nicht bereit
+                return
+        self.source, self.tries = src, 0
+        self.meta["quelle"] = src
+        with self.db:
+            self.db.execute("INSERT OR REPLACE INTO meta VALUES('quelle', ?)", (src,))
+
+    def rest(self, seconds, on):
+        """Pause bis zur naechsten Messung. Sind Einstellungen je Stromquelle gespeichert, endet sie beim Umstecken."""
+        end = time.monotonic() + seconds
+        while time.monotonic() < end:
+            time.sleep(min(3, max(0, end - time.monotonic())) if self.wishes() else max(0, end - time.monotonic()))
+            bat = self.battery.read() if self.wishes() else None
+            if bat and (bat["status"] == "Discharging") != on:
+                return
+
     def loop(self):
         def stop(*_):
             raise SystemExit
@@ -594,7 +625,8 @@ class Collector:
                     last_day = now
                 if self.index.refresh():
                     self.procs.names = {}
-                time.sleep(self.cfg["intervall"] if on else 20)
+                self.follow(on)
+                self.rest(self.cfg["intervall"] if on else 20, on)
         except (SystemExit, KeyboardInterrupt):
             pass
         finally:

@@ -28,6 +28,7 @@ Auf dem Handy sieht man seit Jahren, welche App wie viel Akku verbraucht. Powerm
 - **Watt, Wattstunden oder Anteile.** Die mittlere Leistung in Watt macht verschiedene Zeiträume vergleichbar.
 - **Mehrere Zeiträume.** Letzte 5 Minuten, letzte Stunde, seit Vollladung, 7 Tage oder ein beliebiger Zeitraum der letzten 90 Tage.
 - **Akkuverlust im Schlaf.** Eine Zeitleiste zeigt den Akkustand mit allen Standby- und Ruhezustand-Phasen und was jede davon gekostet hat.
+- **Energieeinstellungen direkt am Bauteil.** Der Schraubenschlüssel neben einem Bauteil öffnet seine Einstellungen, und der Dialog zeigt, was eine Änderung bringt: Energieprofil, Helligkeit, Bildschirm aus, WLAN-Energiesparen, Tastaturlicht, Bluetooth, Verhalten beim Zuklappen, Ruhezustand und Ladegrenze. Energieprofil und Helligkeit können auf Akku und am Netz verschieden sein.
 - **Restlaufzeit** nach dem tatsächlichen Verbrauch.
 - **Messreihe.** Bildschirm, WLAN, SSD, Webcam und andere Teile haben keinen Stromsensor. Powermeter schaltet sie aus und ein und misst den Unterschied.
 - **Nachvollziehbare Zahlen.** Das Info-Fenster erklärt, woher jeder Wert kommt und wie genau er ist.
@@ -59,7 +60,7 @@ rm -r ~/.local/state/powermeter ~/.config/powermeter
 - Debian-basierte Distribution mit systemd ab 253, zum Beispiel Ubuntu 24.04, Linux Mint 22 oder Debian 13, und GTK 3
 - Laptop, dessen Akku Leistung oder Strom meldet
 - Intel-Prozessor mit RAPL-Energiezählern, AMD ist ungetestet
-- Cinnamon für das Einmessen des Bildschirms
+- Cinnamon für das Einmessen des Bildschirms und für die Einstellungen zu Bildschirm aus, Zuklappen und Schlaf
 
 Bisher lief Powermeter nur auf einem Laptop: einem Dell XPS 15 9560 mit Linux Mint 27 und Cinnamon unter Wayland. [Rückmeldungen](https://github.com/sloppy-501/powermeter-linux/issues/new/choose) von anderen Geräten sind sehr willkommen.
 
@@ -69,6 +70,7 @@ Bisher lief Powermeter nur auf einem Laptop: einem Dell XPS 15 9560 mit Linux Mi
 - Die Energiezähler des Prozessors darf nur root lesen. Deshalb öffnet systemd diese Dateien nur zum Lesen und reicht sie an ein [kleines Programm](package/usr/lib/powermeter/energy.py) weiter, das als Wegwerf-Benutzer ohne besondere Rechte und ohne Netzwerkzugang läuft.
 - Dieses Programm gibt die Zählerstände alle zwei Sekunden weiter, lesbar für alle Benutzer des Laptops. Viel schnellere Messungen [könnten Geheimnisse verraten](https://platypusattack.com/), deshalb schützt Linux die Zähler überhaupt.
 - Der Verlauf bleibt 90 Tage auf dem Laptop, in deinem persönlichen Ordner, den andere Benutzerkonten nicht lesen können.
+- Auch das Ändern von Einstellungen braucht kein Passwort und keine besonderen Rechte. Die App fragt die Dienste des Systems und den Desktop, die das der Person am Laptop ohnehin erlauben.
 - Es wird nichts verschickt. Nur die WLAN-Messung nutzt das Netz: Sie schickt leere Pakete an den eigenen Router.
 
 Wie die Zahlen entstehen und wie das Projekt aufgebaut ist, steht in der [englischen README](README.md#how-it-works).

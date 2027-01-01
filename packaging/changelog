@@ -1,3 +1,19 @@
+powermeter (0.8.0) unstable; urgency=medium
+
+  * Settings in the app: the wrench next to a component opens its power
+    settings. Processor: power profile. Display: brightness, dimming and
+    timeout. Wi-Fi: power saving. Other devices: keyboard light, Bluetooth.
+  * The wrench in the sleep section sets what happens when the lid closes,
+    when the laptop is idle, whether standby turns into hibernation, and the
+    charge limit if the laptop supports one.
+  * Power profile and brightness can differ between battery and mains. The
+    measuring service switches them when the charger is plugged in or out.
+  * Each dialog shows what a change saves, and has Undo and Default.
+  * None of the settings needs a password.
+  * Values glide to their new place when another period is selected.
+
+ -- sloppy-501 <sloppy-501@users.noreply.github.com>  Fri, 01 Jan 2027 16:00:00 +0100
+
 powermeter (0.7.3) unstable; urgency=medium
 
   * The project has a new address on GitHub. No changes to the app itself.

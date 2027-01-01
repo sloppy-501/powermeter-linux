@@ -26,6 +26,8 @@ from measure import Test  # noqa: E402
 NM = ("org.freedesktop.NetworkManager", "/org/freedesktop/NetworkManager", "org.freedesktop.NetworkManager")
 MUFFIN = ("org.cinnamon.Muffin.DisplayConfig", "/org/cinnamon/Muffin/DisplayConfig", "org.cinnamon.Muffin.DisplayConfig")
 
+SYS = "/sys"        # fuer die Tests austauschbar
+
 
 def text(path):
     try:
@@ -64,7 +66,7 @@ class Light:
 
     def __init__(self, subsystem, pattern):
         self.subsystem = subsystem
-        self.dir = next((d for d in sorted(glob.glob(f"/sys/class/{subsystem}/{pattern}")) if number(d + "/max_brightness")), None)
+        self.dir = next((d for d in sorted(glob.glob(f"{SYS}/class/{subsystem}/{pattern}")) if number(d + "/max_brightness")), None)
         self.top = number(self.dir + "/max_brightness") if self.dir else 0
 
     def raw(self):
@@ -97,7 +99,7 @@ def set_wifi(on):
 
 
 def wifi_device():
-    return next((os.path.basename(d) for d in glob.glob("/sys/class/net/*") if os.path.isdir(d + "/wireless")), None)
+    return next((os.path.basename(d) for d in glob.glob(SYS + "/class/net/*") if os.path.isdir(d + "/wireless")), None)
 
 
 def gateway(dev):
@@ -110,7 +112,7 @@ def gateway(dev):
 
 def bluetooth_on():
     """True/False, None ohne Bluetooth."""
-    d = [d for d in glob.glob("/sys/class/rfkill/rfkill*") if text(d + "/type") == "bluetooth"]
+    d = [d for d in glob.glob(SYS + "/class/rfkill/rfkill*") if text(d + "/type") == "bluetooth"]
     return None if not d else all(text(x + "/soft") == "0" and text(x + "/hard") == "0" for x in d)
 
 

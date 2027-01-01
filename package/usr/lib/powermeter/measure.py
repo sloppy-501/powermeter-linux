@@ -64,6 +64,13 @@ def watt_at(points, level):
     return points[-1][1]
 
 
+def display_watt(values, cfg, level):
+    """Leistung des Bildschirms bei dieser Helligkeit (0 bis 1), eingemessen oder geschaetzt."""
+    if "display" in values:
+        return values.get("display_grund", cfg["bildschirm_min"]) + watt_at(values["display"], level)
+    return cfg["bildschirm_min"] + (cfg["bildschirm_max"] - cfg["bildschirm_min"]) * level
+
+
 def solve(rows, y):
     """Kleinste Quadrate. Liefert (Koeffizienten, Standardfehler) oder None."""
     n, m = len(rows), len(rows[0])

@@ -54,4 +54,18 @@ rows = sqlite3.connect(os.path.expanduser("~/.local/state/powermeter/verbrauch.d
 print(rows)
 assert any(kind == "suspend" and 10 <= until - ts < 60 for ts, until, kind in rows)
 EOF
+# Settings per power source: this machine has no battery, so the service has to apply what is stored for "ac".
+# The user has no desktop session here, where polkit would allow the change without asking, so a rule stands in for it.
+echo "polkit.addRule(function(a, s) { if (a.id == 'org.freedesktop.UPower.PowerProfiles.switch-profile' && s.user == '$(id -un)') return polkit.Result.YES; });" |
+    sudo tee /etc/polkit-1/rules.d/49-powermeter-test.rules
+sudo systemctl restart polkit
+profile() { busctl get-property org.freedesktop.UPower.PowerProfiles /org/freedesktop/UPower/PowerProfiles org.freedesktop.UPower.PowerProfiles ActiveProfile; }
+profile
+mkdir -p "$HOME/.config/powermeter"
+echo '{"bat": {"profil": "balanced"}, "ac": {"profil": "power-saver"}}' > "$HOME/.config/powermeter/einstellungen.json"
+systemctl --user stop powermeter.service
+python3 -c 'import os, sqlite3; d = sqlite3.connect(os.path.expanduser("~/.local/state/powermeter/verbrauch.db")); print(d.execute("SELECT value FROM meta WHERE key = ?", ("quelle",)).fetchall()); d.execute("DELETE FROM meta WHERE key = ?", ("quelle",)); d.commit()'
+systemctl --user start powermeter.service
+sleep 5
+profile | grep power-saver
 echo "Everything works."
